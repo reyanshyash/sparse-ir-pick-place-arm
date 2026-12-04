@@ -2,7 +2,7 @@
 
 Give the arm a command such as `green 80 80` and it must find the green block, lift it, and place its centre 80 mm along each axis of the destination table. Each episode changes the table dimensions and the blocks’ starting positions. The controller has to measure the workspace before it can interpret the command.
 
-This six-axis arm runs in MuJoCo with a ROS 2 Humble controller. In the main 512-scene benchmark, the vision-refined camera + sparse IR controller completed **511/512 transfers**, averaging **6.15 ± 1.44 mm** placement error; **511/512 attempts were within 10 mm**. On 64 held-out scenes it completed **64/64**, averaging **6.12 ± 1.47 mm**. The 33 automated tests pass. Results are from simulation with assumed synthetic sensor noise, not hardware-calibrated. [Validation protocol, ablation and limitations](VALIDATION.md)
+This six-axis arm runs in MuJoCo with a ROS 2 Humble controller. In the main 512-scene benchmark, the vision-refined camera + sparse IR controller completed **511/512 transfers**; **511/512 attempts landed at ≤10 mm**. Mean placement error was **6.15 ± 1.44 mm** (p95 **8.42 mm**), and mean 3D block-localization error was **0.87 mm**. In 64 held-out scenes, **64/64 transfers** succeeded and **64/64 attempts landed at ≤10 mm**; mean placement error was **6.12 ± 1.47 mm** (p95 **8.24 mm**), and mean 3D block-localization error was **0.77 mm**. The 33 automated tests pass. Results are from simulation with assumed synthetic sensor noise, not hardware-calibrated. [Validation protocol, ablation and limitations](VALIDATION.md)
 
 ![MuJoCo arm scans both tables, picks up the green block, and reports its final placement error](docs/pick-and-place.gif)
 
@@ -26,22 +26,24 @@ This six-axis arm runs in MuJoCo with a ROS 2 Humble controller. In the main 512
 
 The placement trials used MuJoCo contact dynamics, a software-rendered mapping image and in-process controller messages. The camera calibration and block height were known, and both rectangular tabletops were visible against a contrasting background.
 
-## Future scope
-
 Image-localization refinement fits tabletop edges and corrects block position for visible side faces. See [validation results and limitations](VALIDATION.md).
 
 The earlier 8.73 mm stage error decomposition and the current measured limits are documented in [VALIDATION.md](VALIDATION.md).
 
+Earlier three-block trials were debugging runs, not part of the randomized benchmark.
+
+## Future scope
+
 - **Correct the held-object pose before release.** Add a fresh visual measurement after lift and before placement, and address within-gripper slip instead of only increasing release clearance.
 - **Expand the ablation beyond this scene family.** Test calibration error, realistic optical effects, different objects and less controlled backgrounds. Calibrate noise against actual sensor measurements.
-- **Sweep the destination workspace.** The 512-scene benchmark uses one target coordinate. Evaluate varied targets and full three-block episodes on new seeds, reporting the fraction of all attempts within 5 and 10 mm.
-
-Earlier three-block trials were debugging runs, not part of the randomized benchmark.
+- **Sweep the destination workspace.** The 512-scene benchmark uses one target coordinate. Evaluate varied targets and full three-block episodes on new seeds, reporting the fraction of all attempts at ≤5 mm and ≤10 mm.
 
 ## Run on macOS with ROS 2 Humble
 
 Use a Python environment containing ROS 2 Humble and colcon. Run these commands
 from the repository root. The macOS viewer uses MuJoCo’s `mjpython` executable.
+
+The ROS 2 package is named `colour_sorting_arm` inside the `sparse-ir-pick-place-arm` repository.
 
 ~~~zsh
 conda activate ros2_env

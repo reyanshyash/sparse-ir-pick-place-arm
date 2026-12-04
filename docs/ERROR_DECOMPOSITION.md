@@ -144,7 +144,8 @@ These identities do not constitute independently calibrated causal effects.
 - `evidence/error_decomposition/summary.json` and `per_trial.csv` retain the
   accounting and the perfect-plane reprojection summary.
 - `tests/test_error_accounting.py` checks cancellation and rotation of source
-  offsets with synthetic known geometry. The complete test suite passes 26 tests.
+  offsets with synthetic known geometry. At the time of this analysis, 26 tests
+  passed. The current release passes 33 tests.
 
 ```sh
 python tools/decompose_error.py --trials 512 --seed 23000 --workers 8 --output results/new_decomposition

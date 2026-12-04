@@ -19,7 +19,7 @@ The IR noise is an assumed model, not measured CA023 or other hardware behavior.
 
 The simulation does not model real lens distortion, camera blur, shadows or specular reflection in the offline ray-colour renderer; calibrated camera uncertainty; measured sensor bias or surface-dependent range variance; correlated sensor noise; real actuator backlash calibration, motor heating or wear; cable forces; gripper pad deformation and wear; or real object/surface friction variation. Existing MuJoCo contact, inertia, actuator lag and backlash parameters are simulated assumptions, not hardware measurements.
 
-A 16-rollout native-step cross-check (eight paired scenes) updated actuator response and contact history at every 0.5 ms physics step. All eight outcomes matched the faster batched runner; the largest absolute placement-error difference among seven jointly successful transfers was 0.517 mm.
+Two native-step cross-checks updated actuator response and contact history at every 0.5 ms physics step and compared against the faster batched runner. For the earlier improved controller, 16/16 rollout outcomes matched; the maximum absolute placement-error difference among 14 jointly successful rollouts was 0.496 mm. For the vision-refined controller, 8/8 rollout outcomes matched; the maximum difference among seven jointly successful rollouts was 0.517 mm.
 
 ## Sensor Ablation: Camera-Only vs. Camera + Sparse IR
 
@@ -69,7 +69,7 @@ The image-refinement stage has a measured **6.15 mm mean Euclidean placement err
 
 One of 512 vision-refined IR attempts (blue block, seed 23348) was rejected before pickup. The corrected source localization was 0.95 mm from truth, but the fixed approach height required a 642.4 mm shoulder-to-wrist distance where the arm links span at most 640 mm. The previous, biased localization happened to shift the plan inward; it attempted the pickup but placed the block 14.28 mm from the request. The refined planner needs a reachable approach-height choice with collision clearance.
 
-After refinement, mean localization error is 0.87 mm while mean placement error is 6.15 mm. This gap indicates that remaining error is dominated by non-localization effects, especially within-gripper motion during transport, alongside tracking and release effects. A causal post-refinement split has not yet been measured.
+After refinement, mean 3D block-localization error is 0.87 mm, compared with 6.15 mm mean planar placement error on the main set. These metrics describe different stages and do not establish what dominates the remaining error. A stage-by-stage decomposition was run only for the earlier 8.73 mm stage, not for the vision-refined controller.
 
 The results use exact camera calibration, known cuboid dimensions and synthetic appearance/noise. They do not establish real-world transfer accuracy or reliability, or performance under calibration drift, unknown objects, varied targets or repeated three-block episodes. No claim of sim-to-real performance is made.
 
