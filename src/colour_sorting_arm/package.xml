@@ -2,7 +2,7 @@
 <package format="3">
   <name>colour_sorting_arm</name><version>0.4.0</version>
   <description>Six-axis colour sorting arm with MuJoCo and ROS 2 Humble.</description>
-  <maintainer email="maintainer@example.com">Reyansh Bhardwaj</maintainer>
+  <maintainer email="reyansh.yash@gmail.com">Reyansh Bhardwaj</maintainer>
   <license>MIT</license>
   <buildtool_depend>ament_python</buildtool_depend>
   <exec_depend>rclpy</exec_depend><exec_depend>ament_index_python</exec_depend>

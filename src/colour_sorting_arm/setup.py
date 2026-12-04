@@ -20,7 +20,7 @@ setup(
     ],
     zip_safe=False,
     maintainer="Reyansh Bhardwaj",
-    maintainer_email="maintainer@example.com",
+    maintainer_email="reyansh.yash@gmail.com",
     description="Six-axis colour sorting arm: MuJoCo and ROS 2 Humble learning project",
     license="MIT",
     entry_points={

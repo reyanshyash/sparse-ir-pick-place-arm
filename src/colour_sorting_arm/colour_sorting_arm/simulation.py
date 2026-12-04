@@ -7,7 +7,7 @@ from .controller import READY, JOINTS
 
 
 class Engine:
-    def __init__(self, path, seed=7):
+    def __init__(self, path, seed=7, table_heights=None):
         import xml.etree.ElementTree as ET
 
         rng = np.random.default_rng(seed)
@@ -20,6 +20,27 @@ class Engine:
             geom.set("size", " ".join(map(str, half)))
             support = scene.find(f".//geom[@name='{name}_support']")
             support.set("size", " ".join(map(str, [*(half[:2] - 0.02), 0.085])))
+        # Static collision BVHs are compiled from XML. Moving world geoms after
+        # compilation leaves stale broad-phase bounds, even after mj_forward.
+        if table_heights is not None:
+            heights = np.asarray(table_heights, float)
+            if (
+                heights.shape != (2,)
+                or not np.isfinite(heights).all()
+                or np.any(heights <= 0.03)
+            ):
+                raise ValueError("Provide two finite tabletop heights above 30 mm")
+            for role, height in zip(("source", "destination"), heights):
+                geom = scene.find(f".//geom[@name='{role}_table']")
+                pos = np.fromstring(geom.get("pos"), sep=" ")
+                pos[2] = height - 0.015
+                geom.set("pos", " ".join(map(str, pos)))
+                support = scene.find(f".//geom[@name='{role}_table_support']")
+                pos = np.fromstring(support.get("pos"), sep=" ")
+                size = np.fromstring(support.get("size"), sep=" ")
+                pos[2] = size[2] = (height - 0.03) / 2
+                support.set("pos", " ".join(map(str, pos)))
+                support.set("size", " ".join(map(str, size)))
         self.model = mujoco.MjModel.from_xml_string(
             ET.tostring(scene.getroot(), encoding="unicode")
         )
@@ -36,7 +57,9 @@ class Engine:
             points.append(xy)
             j = self.model.body(c + "_block").jntadr[0]
             a = self.model.jnt_qposadr[j]
-            self.data.qpos[a : a + 3] = [*xy, 0.225]
+            self.data.qpos[a : a + 3] = [
+                *xy, source.pos[2] + source.size[2] + 0.025
+            ]
             angle = rng.uniform(-0.3, 0.3)
             self.data.qpos[a + 3 : a + 7] = [np.cos(angle / 2), 0, 0, np.sin(angle / 2)]
         for n, v in zip(JOINTS, READY):

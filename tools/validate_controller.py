@@ -33,16 +33,14 @@ def run(
     mapping_only=False,
     destination_height=None,
 ):
-    engine = Engine(ROOT / "src/colour_sorting_arm/models/scene.xml", seed=seed)
+    engine = Engine(
+        ROOT / "src/colour_sorting_arm/models/scene.xml", seed=seed,
+        table_heights=None if destination_height is None else (0.20, destination_height),
+    )
     cid = engine.model.camera("overhead").id
     engine.model.cam_pos[cid, 0] += camera_offset
     angle = np.deg2rad(camera_tilt)
     engine.model.cam_quat[cid] = [np.cos(angle / 2), 0, np.sin(angle / 2), 0]
-    if destination_height is not None:
-        engine.model.geom("destination_table").pos[2] = destination_height - 0.015
-        support = engine.model.geom("destination_table_support")
-        support.pos[2] = (destination_height - 0.03) / 2
-        support.size[2] = (destination_height - 0.03) / 2
     mujoco.mj_forward(engine.model, engine.data)
     camera = SoftwareCamera(engine.model, height=240, width=320, camera="overhead")
     command = engine.data.ctrl.copy()

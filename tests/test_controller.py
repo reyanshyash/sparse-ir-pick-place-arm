@@ -83,3 +83,25 @@ def test_startup_plans_camera_capture_instead_of_a_raster_sweep():
         model, Publisher(), Publisher(), Publisher(), lambda: 0.0, lambda text: None
     )
     assert [s[0] for s in c.steps] == ["probe_move", "camera_detect"]
+
+
+def test_crowded_scene_uses_more_candidates_but_still_only_eight_probes():
+    from pathlib import Path
+    from colour_sorting_arm.simulation import Engine
+    from colour_sorting_arm.perception import SoftwareCamera, camera_observation
+
+    seed = 23146  # Regression: only three coarse candidates survived occupancy.
+    engine = Engine(
+        Path(__file__).resolve().parents[1] / "src/colour_sorting_arm/models/scene.xml",
+        seed, table_heights=np.random.default_rng(seed).uniform(0.185, 0.215, 2),
+    )
+    camera = SoftwareCamera(engine.model)
+    packet = camera_observation(
+        camera.render(engine.data), engine.data.cam_xpos[camera.cam],
+        engine.data.cam_xmat[camera.cam], engine.model.cam_fovy[camera.cam],
+    )
+    core = ArmController(engine.model, Publisher(), Publisher(), Publisher(), lambda: 0., lambda _: None)
+    core.mapper.begin(packet)
+    assert len(core.mapper.candidates(0)) < 4
+    core.prepare_probes(packet)
+    assert sum(step[0] == "ir_sample" for step in core.steps) == 8

@@ -125,3 +125,54 @@ def test_bright_neutral_tabletops_keep_complete_outlines():
     assert all(
         cv2.contourArea(np.asarray(q, np.float32)) > 8500 for q in p["table_pixels"]
     )
+
+
+def test_reddish_tabletop_tint_survives_pixel_noise():
+    rgb = np.full((240, 320, 3), [45, 50, 55], np.uint8)
+    rgb[25:90, 100:240] = [185, 160, 149]
+    rgb[150:215, 100:240] = [170, 150, 135]
+    rgb[40:50, 120:130] = [240, 5, 5]
+    rgb = np.clip(rgb.astype(float) + np.random.default_rng(1).normal(0, 2, rgb.shape), 0, 255).astype(np.uint8)
+    p = camera_observation(rgb, [0.35, 0, 1.4], np.eye(3), 50)
+    assert len(p["table_pixels"]) == 2
+    assert "red" in p["block_pixels"]
+    assert all(8500 < cv2.contourArea(np.asarray(q, np.float32)) < 10000 for q in p["table_pixels"])
+
+
+@pytest.mark.parametrize('seed', [23000, 23001, 23002])
+@pytest.mark.parametrize('tilt,offset', [(0., 0.), (2., .08)])
+def test_silhouette_correction_improves_rendered_block_localization(seed, tilt, offset):
+    from colour_sorting_arm.perception import block_center
+    engine = Engine(MODEL, seed, table_heights=[.19, .21])
+    import mujoco
+    cid = engine.model.camera('overhead').id
+    engine.model.cam_pos[cid, 0] += offset
+    angle = np.deg2rad(tilt) / 2
+    engine.model.cam_quat[cid] = [np.cos(angle), 0, np.sin(angle), 0]
+    mujoco.mj_forward(engine.model, engine.data)
+    camera = SoftwareCamera(engine.model)
+    packet = camera_observation(camera.render(engine.data),
+                                engine.data.cam_xpos[camera.cam],
+                                engine.data.cam_xmat[camera.cam],
+                                engine.model.cam_fovy[camera.cam])
+    before, after = [], []
+    for colour, pixel in packet['block_pixels'].items():
+        truth = engine.data.body(colour + '_block').xpos.copy()
+        old = intersect_plane([pixel], packet['calibration'], [0, 0, 1], -.24)[0]
+        old[2] -= .025
+        new = block_center(pixel, packet['block_contours'][colour],
+                           packet['calibration'], np.array([0., 0., 1.]), -.19)
+        before.append(np.linalg.norm(old[:2] - truth[:2]))
+        after.append(np.linalg.norm(new[:2] - truth[:2]))
+    assert len(after) == 3
+    assert np.mean(after) < np.mean(before)
+    assert max(after) < .003
+
+
+def test_fitted_table_edges_recover_pixel_cell_boundaries():
+    rgb = np.full((240, 320, 3), 40, np.uint8)
+    rgb[25:90, 100:240] = [240, 230, 210]
+    packet = camera_observation(rgb, [.35, 0, 1.4], np.eye(3), 50)
+    quad = np.array(packet['table_pixels'][0])
+    np.testing.assert_allclose(quad.min(0), [99.5, 24.5], atol=1e-6)
+    np.testing.assert_allclose(quad.max(0), [239.5, 89.5], atol=1e-6)

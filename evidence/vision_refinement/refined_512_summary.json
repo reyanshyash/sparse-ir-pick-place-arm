@@ -1,0 +1,56 @@
+{
+  "methods": {
+    "camera": {
+      "n": 512,
+      "success_rate": 0.80859375,
+      "outcomes": {
+        "success": 414,
+        "grasp_not_acquired": 97,
+        "ik": 1
+      },
+      "failed_placement_checks": {},
+      "error_n": 414,
+      "verified_within_10mm": 0.751953125,
+      "mean_mm": 6.367769372703546,
+      "std_mm": 2.35573784540548,
+      "p95_mm": 10.773327402988045,
+      "localization_n": 512,
+      "mean_localization_mm": 7.805760561372464,
+      "mean_mapping_time_s": 1.0799999999999363
+    },
+    "camera_ir": {
+      "n": 512,
+      "success_rate": 0.998046875,
+      "outcomes": {
+        "success": 511,
+        "ik": 1
+      },
+      "failed_placement_checks": {},
+      "error_n": 511,
+      "verified_within_10mm": 0.998046875,
+      "mean_mm": 6.152186910791277,
+      "std_mm": 1.4378373666772717,
+      "p95_mm": 8.419546142254415,
+      "localization_n": 512,
+      "mean_localization_mm": 0.8717878085155217,
+      "mean_mapping_time_s": 28.768789062478312
+    }
+  },
+  "paired_success": {
+    "both": 414,
+    "camera_only": 0,
+    "ir_only": 97,
+    "neither": 1
+  },
+  "paired_success_difference_pp": 18.9453125,
+  "paired_success_difference_95_ci_pp": [
+    15.625,
+    22.4609375
+  ],
+  "joint_success_n": 414,
+  "joint_success_error_difference_95_ci_mm": [
+    -0.3818307527091088,
+    -0.048626369544692155
+  ],
+  "joint_success_mean_ir_minus_camera_mm": -0.2166838218499446
+}

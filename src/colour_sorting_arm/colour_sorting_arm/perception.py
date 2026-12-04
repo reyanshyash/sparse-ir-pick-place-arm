@@ -50,13 +50,77 @@ def tabletop_mask(rgb):
     """Warm surfaces plus bright neutral highlights; retain dark-background contrast."""
     hsv = cv2.cvtColor(np.ascontiguousarray(rgb), cv2.COLOR_RGB2HSV)
     warm = cv2.inRange(
-        hsv, np.array([12, 8, 65], np.uint8), np.array([48, 145, 255], np.uint8)
+        hsv, np.array([5, 8, 65], np.uint8), np.array([48, 145, 255], np.uint8)
     )
     neutral = cv2.inRange(
         hsv, np.array([0, 0, 180], np.uint8), np.array([179, 40, 255], np.uint8)
     )
     mask = cv2.bitwise_or(warm, neutral)
     return cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+
+
+def refined_quad(contour, corners):
+    """Fit long raster edges, then intersect their half-pixel outer boundaries."""
+    points = contour.reshape(-1, 2).astype(float)
+    center = corners.mean(0)
+    lines = []
+    for a, b in zip(corners, np.roll(corners, -1, axis=0)):
+        tangent = b - a
+        length = np.linalg.norm(tangent)
+        tangent /= length
+        normal = np.array([-tangent[1], tangent[0]])
+        along = (points - a) @ tangent
+        distance = abs((points - a) @ normal)
+        selected = points[(along > 0.1 * length) & (along < 0.9 * length) & (distance < 1.5)]
+        if len(selected) < 3:
+            return corners
+        _, _, vh = np.linalg.svd(selected - selected.mean(0), full_matrices=False)
+        normal = vh[-1]
+        if normal @ (selected.mean(0) - center) < 0:
+            normal = -normal
+        lines.append((normal, normal @ selected.mean(0) + 0.5))
+    fitted = []
+    for i in range(4):
+        matrix = np.array([lines[i - 1][0], lines[i][0]])
+        if abs(np.linalg.det(matrix)) < 0.1:
+            return corners
+        fitted.append(np.linalg.solve(matrix, [lines[i - 1][1], lines[i][1]]))
+    fitted = np.asarray(fitted)
+    return fitted if np.max(np.linalg.norm(fitted - corners, axis=1)) < 3 else corners
+
+
+def block_center(pixel, contour, calibration, normal, offset):
+    """Match silhouette centroid of a known 40 x 40 x 50 mm upright block.
+
+    Uses the measured plane and RGB contour only; no simulator object poses.
+    Side faces shift the silhouette centroid away from the top-face centre.
+    """
+    estimate = intersect_plane([pixel], calibration, normal, offset - .05 * normal[2])[0]
+    estimate[2] -= .025
+    if contour is None:
+        return estimate
+    contour = np.asarray(contour, np.float32).reshape(-1, 1, 2)
+    rectangle = cv2.boxPoints(cv2.minAreaRect(contour))
+    world = intersect_plane(rectangle, calibration, normal, offset - .05 * normal[2])
+    edge = world[1, :2] - world[0, :2]
+    yaw = np.arctan2(edge[1], edge[0])
+    c, s = np.cos(yaw), np.sin(yaw)
+    vertices = np.array([[x, y, z] for x in (-.02, .02) for y in (-.02, .02) for z in (-.025, .025)])
+    vertices[:, :2] = vertices[:, :2] @ np.array([[c, s], [-s, c]])
+    K = np.asarray(calibration['K'])
+    rotation = np.asarray(calibration['rotation'])
+    origin = np.asarray(calibration['position'])
+    for _ in range(5):
+        local = (estimate + vertices - origin) @ rotation
+        projected = np.column_stack([K[0, 2] - K[0, 0] * local[:, 0] / local[:, 2],
+                                     K[1, 2] + K[1, 1] * local[:, 1] / local[:, 2]])
+        hull = cv2.convexHull(projected.astype(np.float32))
+        moment = cv2.moments(hull)
+        predicted = [moment['m10'] / moment['m00'], moment['m01'] / moment['m00']]
+        points = intersect_plane([pixel, predicted], calibration, normal, offset - .025 * normal[2])
+        estimate += points[0] - points[1]
+        estimate[2] = -(normal[0] * estimate[0] + normal[1] * estimate[1] + offset) / normal[2] + .025
+    return estimate
 
 
 def camera_observation(rgb, position, rotation, fovy, ir_hit=None, stamp=0.0):
@@ -71,7 +135,7 @@ def camera_observation(rgb, position, rotation, fovy, ir_hit=None, stamp=0.0):
         height=h,
     )
     mask = tabletop_mask(rgb)
-    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     quads = []
     for contour in contours:
         if cv2.contourArea(contour) < 0.025 * w * h:
@@ -93,13 +157,14 @@ def camera_observation(rgb, position, rotation, fovy, ir_hit=None, stamp=0.0):
             continue
         if cv2.contourArea(contour) / max(cv2.contourArea(poly), 1) < 0.80:
             continue
-        quads.append(pts.tolist())
+        quads.append(refined_quad(contour, pts).tolist())
     quads.sort(key=lambda q: float(np.mean(np.array(q)[:, 1])))
     table_roi = np.zeros((h, w), np.uint8)
     for quad in quads:
         cv2.fillConvexPoly(table_roi, np.asarray(quad, np.int32), 255)
     table_roi = cv2.erode(table_roi, np.ones((3, 3), np.uint8))
     blocks = {}
+    block_contours = {}
     image = rgb.astype(float)
     for i, colour in enumerate(COLOURS):
         cm = (
@@ -118,11 +183,13 @@ def camera_observation(rgb, position, rotation, fovy, ir_hit=None, stamp=0.0):
         if mom["m00"] < 8:
             continue
         blocks[colour] = [mom["m10"] / mom["m00"], mom["m01"] / mom["m00"]]
+        block_contours[colour] = c[:, 0].tolist()
     return dict(
         stamp=float(stamp),
         calibration=calibration,
         table_pixels=quads,
         block_pixels=blocks,
+        block_contours=block_contours,
         ir_hit=None if ir_hit is None else np.asarray(ir_hit).tolist(),
     )
 
@@ -170,7 +237,7 @@ class EdgeMap:
         self.hits = {0: [], 1: []}
         self.probe_count = 0
 
-    def candidates(self, table):
+    def candidates(self, table, dense=False):
         """A planning-height prior picks safe probe locations; IR determines final geometry."""
         quad = np.asarray(self.packet["table_pixels"][table], float)
         world = intersect_plane(quad, self.packet["calibration"], [0, 0, 1], -0.24)
@@ -182,8 +249,9 @@ class EdgeMap:
                 ]
             )
         points = []
-        for u in (0.22, 0.5, 0.78):
-            for v in (0.22, 0.5, 0.78):
+        grid = (0.18, 0.34, 0.5, 0.66, 0.82) if dense else (0.22, 0.5, 0.78)
+        for u in grid:
+            for v in grid:
                 p = (1 - v) * ((1 - u) * world[0] + u * world[1]) + v * (
                     (1 - u) * world[3] + u * world[2]
                 )
@@ -225,13 +293,16 @@ class EdgeMap:
         self.hits[table].append(point)
         self.probe_count += 1
 
-    def finish(self):
+    def finish(self, nominal_height=None):
         if self.packet is None:
             raise ValueError("No calibrated overview image")
         calibration = self.packet["calibration"]
         tables = []
         for i, quad in enumerate(self.packet["table_pixels"]):
-            n, d, residual = fit_plane(self.hits[i])
+            if nominal_height is None:
+                n, d, residual = fit_plane(self.hits[i])
+            else:
+                n, d, residual = np.array([0.0, 0.0, 1.0]), -nominal_height, None
             polygon = intersect_plane(quad, calibration, n, d)
             tables.append(
                 dict(
@@ -262,7 +333,10 @@ class EdgeMap:
                     )
                     > 0.012
                 ):
-                    all_objects[colour] = top - [0, 0, 0.025]
+                    all_objects[colour] = block_center(
+                        pixel, self.packet.get("block_contours", {}).get(colour),
+                        calibration, t["normal"], t["offset"],
+                    )
                     ownership[colour] = i
                     break
         if self.source_center is None:

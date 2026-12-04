@@ -25,8 +25,8 @@ def solve_ik(model, target, seed):
         )
         position = np.asarray(target) - data.site_xpos[site]
         if (
-            np.linalg.norm(position) < 0.003
-            and np.linalg.norm(rotation - np.eye(3)) < 0.04
+            np.linalg.norm(position) < 0.0005
+            and np.linalg.norm(rotation - np.eye(3)) < 0.01
         ):
             return q
         mujoco.mj_jacSite(model, data, jp, jr, site)
@@ -53,6 +53,8 @@ Float64MultiArray = SimpleNamespace
 
 
 class ArmController:
+    nominal_height = None
+
     def __init__(
         self, model, command_pub, grasp_pub, task_pub, clock, log=print, map_pub=None
     ):
@@ -116,7 +118,18 @@ class ArmController:
                     candidates.append((point, solve_ik(self.model, point, seed)))
                 except ValueError:
                     continue
-            selected = self.mapper.select_spread(candidates)
+            try:
+                selected = self.mapper.select_spread(candidates)
+            except ValueError:
+                # Crowded scenes can obscure the coarse nine-point candidate grid.
+                # Search more image-derived positions, still measure only four.
+                candidates = []
+                for point in self.mapper.candidates(table, dense=True):
+                    try:
+                        candidates.append((point, solve_ik(self.model, point, seed)))
+                    except ValueError:
+                        continue
+                selected = self.mapper.select_spread(candidates)
             while selected:
                 index = int(np.argmin([np.max(abs(q - seed)) for _, q in selected]))
                 point, q = selected.pop(index)
@@ -279,7 +292,10 @@ class ArmController:
             grasp_point,
             target + [0, 0, 0.20],
             destination + [0, 0, 0.20],
-            destination + [0, 0, 0.008],
+            # Leave room for the object to settle lower between compliant jaws.
+            # Descending to the original 8 mm grasp offset can push it sideways
+            # against the table. Release above the surface, then allow settling.
+            destination + [0, 0, 0.030],
             destination + [0, 0, 0.20],
         ]
         seed, solutions = self.q.copy(), []
@@ -406,7 +422,9 @@ class ArmController:
                     done = True
             elif kind == "map_done":
                 try:
-                    self.objects, self.slots, tables = self.mapper.finish()
+                    self.objects, self.slots, tables = self.mapper.finish(
+                        self.nominal_height
+                    )
                     self.source_center = self.mapper.source_center.copy()
                     self.mapping = False
                     if self.map_pub is not None:

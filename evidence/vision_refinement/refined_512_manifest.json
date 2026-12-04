@@ -1,0 +1,18 @@
+{
+  "seed": 23000,
+  "trials": 512,
+  "native": false,
+  "python": "3.10.13",
+  "mujoco": "3.3.7",
+  "ir_sigma_m": 0.0015,
+  "pixel_sigma_dn": 2.0,
+  "source_sha256": {
+    "tools/benchmark.py": "4d609dad2af06eaa2590df393c0615529b9e454c7f9809a0357de66feca6228e",
+    "tools/validate_controller.py": "d4f6a0ac9556488b2177c43f3356eebd854329c2dbecbd09316e85a365a7d23c",
+    "src/colour_sorting_arm/colour_sorting_arm/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "src/colour_sorting_arm/colour_sorting_arm/controller.py": "77450beb05428b702cd504d82cd9502e652ace3a0e26f74e749c31d2f7db8acb",
+    "src/colour_sorting_arm/colour_sorting_arm/perception.py": "fc62abffccd28209a18245fdef7b8b62a9029afc95a43b58b32446b42b9542b2",
+    "src/colour_sorting_arm/colour_sorting_arm/simulation.py": "e76ce90c6d15ddb88ee7b5342f730038e90749ee8b71476a1dc15b058ecf4d75",
+    "src/colour_sorting_arm/models/scene.xml": "d7994d7c292e914354e3a49461cc97a9c56d02547bbeb65604cb5a3ad7895ace"
+  }
+}

@@ -3,6 +3,7 @@
 import json
 import numpy as np
 import mujoco
+import pytest
 from pathlib import Path
 from colour_sorting_arm.simulation import Engine, EpisodeLog
 
@@ -42,3 +43,19 @@ def test_random_layouts_replay():
 
     np.testing.assert_array_equal(layout(7), layout(7))
     assert np.all(layout(7) != layout(8))
+
+
+@pytest.mark.parametrize("height", [0.185, 0.207, 0.215])
+def test_randomized_table_height_has_stable_physical_support(height):
+    """Both above/below nominal: a resting block must not fall through stale BVHs."""
+    engine = Engine(MODEL, seed=23000, table_heights=(height, height))
+    model, data = engine.model, engine.data
+    body = model.body("blue_block")
+    table = model.geom("destination_table")
+    block = data.joint(body.jntadr[0])
+    block.qpos[:3] = [*table.pos[:2], height + 0.035]
+    mujoco.mj_forward(model, data)
+    mujoco.mj_step(model, data, nstep=6000)
+    assert abs(data.xpos[body.id, 2] - height - 0.025) < 0.001
+    assert np.linalg.norm(block.qvel[:3]) < 0.0001
+    assert any({c.geom1, c.geom2} == {int(body.geomadr[0]), table.id} for c in data.contact)
